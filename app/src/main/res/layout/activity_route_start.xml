@@ -4,7 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#FFFFFF">
+    android:background="#FFFFFF"
+    android:fitsSystemWindows="true" >
 
     <!-- Верхняя панель -->
     <LinearLayout
@@ -16,12 +17,12 @@
 
         <ImageButton
             android:id="@+id/btnBack"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_revert"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="@drawable/ic_back"
             android:contentDescription="Назад"
-            app:tint="#3E4A3D" />
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
         <Space
             android:layout_width="0dp"
@@ -32,10 +33,9 @@
             android:id="@+id/btnHelp"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_help"
-            android:contentDescription="Справка"
-            app:tint="#3E4A3D" />
+            android:background="#FFFFFF"
+            android:src="@drawable/ic_question"
+            android:contentDescription="Справка" />
     </LinearLayout>
 
     <ScrollView
