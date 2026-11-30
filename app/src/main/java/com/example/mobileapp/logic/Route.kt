@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import android.view.View
 import android.widget.ImageButton
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -45,6 +46,12 @@ class Route (private val activity: AppCompatActivity) {
         R.id.btnModeBike,
         R.id.btnModeCar,
     )
+
+    //Поле для логики загрузки
+    private var loadingDialog: androidx.appcompat.app.AlertDialog? = null
+
+    private val dotHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var dotCount = 0
 
     init {
         activity.findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
@@ -181,12 +188,14 @@ class Route (private val activity: AppCompatActivity) {
         activity.lifecycleScope.launch(Dispatchers.Main) {
             // блокируем кнопку, чтобы не запустить расчёт дважды
             setRouteControlsEnabled(false)
+            showLoading()
 
             val result: RouteResult? = withContext(Dispatchers.IO) {
                 val graph = GraphRepository.openGraph(activity.applicationContext)
                 RouteBuilder.buildRoute(graph, mode,startLat, startLng, endLat, endLng)
             }
 
+            hideLoading()
             setRouteControlsEnabled(true)
 
             when {
@@ -222,6 +231,42 @@ class Route (private val activity: AppCompatActivity) {
         intent.putExtra(RouteMapActivity.EXTRA_END_LAT, eLat)
         intent.putExtra(RouteMapActivity.EXTRA_END_LNG, eLng)
         activity.startActivity(intent)
+    }
+
+    //Логика загрузки
+    private fun showLoading() {
+        val view = activity.layoutInflater.inflate(R.layout.dialog_route_loading, null)
+        loadingDialog = androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setView(view)
+            .setCancelable(false)
+            .create()
+
+        loadingDialog?.window?.let { win ->
+            // полностью прозрачный фон окна
+            win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            // затемнение под диалогом: 0 — без затемнения, 0.6 — заметная вуаль
+            win.attributes = win.attributes.also { it.dimAmount = 0.45f }
+            win.setDimAmount(0.45f) // на всякий случай явным методом
+        }
+
+        loadingDialog?.show()
+        dotHandler.post(dotRunnable)
+    }
+
+    private fun hideLoading() {
+        dotHandler.removeCallbacks(dotRunnable)
+        loadingDialog?.dismiss()
+        loadingDialog = null
+    }
+
+
+    private val dotRunnable = object : Runnable {
+        override fun run() {
+            dotCount = (dotCount + 1) % 4
+            loadingDialog?.findViewById<TextView>(R.id.tvLoadingText)
+                ?.text = "Строим маршрут" + ".".repeat(dotCount)
+            dotHandler.postDelayed(this, 350)
+        }
     }
 
 

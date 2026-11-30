@@ -41,6 +41,7 @@ import kotlin.math.sqrt
 class RouteMapActivity : AppCompatActivity() {
 
     companion object {
+        //Ключи для передачи данных через Intent
         const val EXTRA_ROUTE_LAT = "route_points_lat"
         const val EXTRA_ROUTE_LNG = "route_points_lng"
         const val EXTRA_DISTANCE = "route_distance_meters"
@@ -50,7 +51,7 @@ class RouteMapActivity : AppCompatActivity() {
         const val EXTRA_END_LNG = "route_end_lng"
         const val EXTRA_MODE = "route_mode" // 0=пешком, 1=вело, 2=машина
 
-        // Для пунктира (если маршрут выходит за граф)
+        // Длина "внеграфовых" хвостов: елси > 0 - рисуються пунктиром
         const val EXTRA_TAIL_START = "route_tail_start_m"
         const val EXTRA_TAIL_END = "route_tail_end_m"
     }
@@ -63,7 +64,7 @@ class RouteMapActivity : AppCompatActivity() {
     private var startLat = 0.0
     private var startLng = 0.0
 
-    // Отслеживание
+    // Состояние отслеживания
     private var tracking = false
     private var arrowMarker: Marker? = null
     private var lastBearing = 0f
@@ -98,6 +99,7 @@ class RouteMapActivity : AppCompatActivity() {
         else Toast.makeText(this, "Без разрешения на геолокацию маршрут не отслеживается", Toast.LENGTH_LONG).show()
     }
 
+    //Слушатель GPS: каждое обновление позиции передаем в updateArrow (на UI-потоке)
     private val locationListener = LocationListener { loc ->
         runOnUiThread { updateArrow(loc) }
     }
@@ -160,6 +162,8 @@ class RouteMapActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
     }
 
+    // Отрисовка маршрута
+    // Рисует линию маршрута
     private fun drawRoute(lats: DoubleArray, lngs: DoubleArray, startTail: Float, endTail: Float) {
         val points = lats.zip(lngs) { lat, lng -> GeoPoint(lat, lng) }
         routePoints = points.toTypedArray()
@@ -209,6 +213,7 @@ class RouteMapActivity : AppCompatActivity() {
         }
     }
 
+    // Функция для добавления пунктирной линии того же цвета, что и основной маршрут
     private fun addDashed(points: List<GeoPoint>, dash: DashPathEffect) {
         val line = Polyline(mapView)
         line.setPoints(points)
@@ -222,6 +227,7 @@ class RouteMapActivity : AppCompatActivity() {
         mapView.overlays.add(line)
     }
 
+    // Функция для добавления маркера в точку старта и финиша
     private fun addPointMarker(mapView: MapView, point: GeoPoint, color: Int): Marker {
         val marker = Marker(mapView)
         marker.position = point
@@ -231,6 +237,7 @@ class RouteMapActivity : AppCompatActivity() {
         return marker
     }
 
+    // функция для рисования иконки заданного цвета
     private fun makeCircleIcon(context: Context, color: Int): Drawable {
         val size = 24
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -240,6 +247,7 @@ class RouteMapActivity : AppCompatActivity() {
         return BitmapDrawable(context.resources, bitmap)
     }
 
+    // функция форматирования (метры/километры)
     private fun formatDistance(meters: Double): String {
         return if (meters >= 1000) {
             String.format(java.util.Locale.US, "%.1f км", meters / 1000)
@@ -248,6 +256,7 @@ class RouteMapActivity : AppCompatActivity() {
         }
     }
 
+    // функция для форматирования (секунды/минуты)
     private fun formatTime(seconds: Double): String {
         val totalMin = (seconds / 60).toInt()
         val h = totalMin / 60
@@ -255,10 +264,13 @@ class RouteMapActivity : AppCompatActivity() {
         return if (h > 0) "${h}ч $m мин" else "$m мин"
     }
 
+    // Отслеживание позиции
+    // При первом запуске создается стрелка на стартовой точке, центрирует карту и подписывается на GPS-обновления
     private fun startLocationUpdates() {
         if (tracking) return
         tracking = true
 
+        // Стрелка создаётся один раз; до первого фикса стоит на старте маршрута
         if (arrowMarker == null) {
             val startPoint = GeoPoint(startLat, startLng)
             arrowMarker = Marker(mapView).apply {
@@ -271,6 +283,7 @@ class RouteMapActivity : AppCompatActivity() {
             mapController.setZoom(17.0)
         }
 
+        // Подписка на GPS: обновление раз в секунду или при смещении от 1 м
         locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
         try {
             locationManager.requestLocationUpdates(
@@ -281,6 +294,11 @@ class RouteMapActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Обрабатывает новое GPS-значение: двигает стрелку, поворачивает её
+     * по курсу (только при реальном движении > 0,5 м/с, чтобы не «дёргалась»
+     * на месте), центрирует карту и пересчитывает прогресс.
+     */
     private fun updateArrow(loc: Location) {
         val marker = arrowMarker ?: return
         val pos = GeoPoint(loc.latitude, loc.longitude)
@@ -326,6 +344,8 @@ class RouteMapActivity : AppCompatActivity() {
 
     /**
      * Текст манёвра: идём вперёд по маршруту, пока направление не изменится заметно.
+     * Пропускаем микросегменты (< 5 м), берём азимуты двух участков и по их разнице
+     * решаем: прямо / плавно / резко направо-налево.
      */
     private fun maneuverAhead(idx: Int): String {
         val n = routePoints.size
@@ -356,6 +376,7 @@ class RouteMapActivity : AppCompatActivity() {
         }
     }
 
+    /** Азимут (градусы) из точки a в точку b по формуле большого круга. */
     private fun bearingDeg(a: GeoPoint, b: GeoPoint): Double {
         val la1 = Math.toRadians(a.latitude)
         val la2 = Math.toRadians(b.latitude)
@@ -365,12 +386,14 @@ class RouteMapActivity : AppCompatActivity() {
         return Math.toDegrees(atan2(y, x))
     }
 
+    /** Останавливает слежение и закрывает экран. */
     private fun stopTracking() {
         tracking = false
         if (::locationManager.isInitialized) locationManager.removeUpdates(locationListener)
         finish()
     }
 
+    /** Расстояние по гаверсинусу между двумя координатами, метры. */
     private fun haversine(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6371000.0
         val dLat = Math.toRadians(lat2 - lat1)
@@ -381,6 +404,10 @@ class RouteMapActivity : AppCompatActivity() {
         return r * 2 * atan2(sqrt(a), sqrt(1 - a))
     }
 
+    /**
+     * Рисует иконку стрелки (наконечник), повёрнутую на bearing.
+     * Используется как маркер текущей позиции пользователя.
+     */
     private fun makeArrowIcon(bearing: Float): BitmapDrawable {
         val size = (24 * resources.displayMetrics.density).toInt()
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -388,6 +415,7 @@ class RouteMapActivity : AppCompatActivity() {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#E53935")
         }
+        // Треугольная стрелка: вершина сверху, хвост снизу
         val arrow = Path().apply {
             moveTo(size / 2f, size * 0.08f)
             lineTo(size * 0.85f, size * 0.9f)
@@ -395,11 +423,13 @@ class RouteMapActivity : AppCompatActivity() {
             lineTo(size * 0.15f, size * 0.9f)
             close()
         }
+        // Поворот вокруг центра: 0° — на север (в osmdroid bearing — по часовой)
         canvas.rotate(bearing, size / 2f, size / 2f)
         canvas.drawPath(arrow, paint)
         return BitmapDrawable(resources, bmp)
     }
 
+    //Пауза/восстановление карты
     override fun onResume() {
         super.onResume()
         mapView.onResume()
@@ -410,6 +440,7 @@ class RouteMapActivity : AppCompatActivity() {
         mapView.onPause()
     }
 
+    //Снимаем подписку на GPS при уничтожении активности
     override fun onDestroy() {
         if (::locationManager.isInitialized) {
             locationManager.removeUpdates(locationListener)

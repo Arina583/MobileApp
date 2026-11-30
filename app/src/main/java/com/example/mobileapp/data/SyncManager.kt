@@ -16,7 +16,8 @@ class SyncManager private constructor(private val context: Context) {
 
     companion object {
 //        private const val SERVER_URL = "http://10.0.2.2:5000" //для запуска на эмуляторе
-        private const val SERVER_URL = "http://192.168.31.81:5000" //для запуска на реальном телефоне
+//        private const val SERVER_URL = "http://192.168.31.81:5000" //для запуска на реальном телефоне
+        private const val SERVER_URL = "http://10.199.83.102:5000" //для запуска через localHost
         private const val PREFS = "sync"
         private const val KEY_LAST_SEQ = "last_sequence"
 
@@ -115,7 +116,7 @@ class SyncManager private constructor(private val context: Context) {
     private fun applyServerData(resp: JSONObject) {
         val hazards = resp.getJSONArray("hazards")
 
-        // 1. Добавляем/обновляем всё, что есть на сервере (дедуп по uuid)
+        // 1. Добавляем/обновляем всё, что есть на сервере ( по uuid)
         val serverUuids = HashSet<String>()
         for (i in 0 until hazards.length()) {
             val h = hazards.getJSONObject(i)

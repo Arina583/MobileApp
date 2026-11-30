@@ -25,7 +25,7 @@ class MainActivity : AppCompatActivity() {
         mapView = findViewById(R.id.mapView2)
         mapApi = MapApi(this)             // контекст передаём
         mapApi.setupMap(mapView)
-        mapApi.showHazards(mapView)       // <-- и опасные участки
+        mapApi.showHazards(mapView)       // опасные участки
 
         menu = Menu(this)
 
