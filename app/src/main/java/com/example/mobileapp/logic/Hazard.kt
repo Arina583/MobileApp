@@ -117,7 +117,7 @@ class Hazard(private val activity: AppCompatActivity) {
         return Hazard(
             areaId = 1L,
             dangerTypeId = typeFor(typeId).id ?: 0L,
-            severity = Severity.MEDIUM,
+            severity = DangerTypeRepository.defaultSeverityFor(typeFor(typeId)),
             location = Geo.point(latitude = lat, longitude = lng),
             description = description,
             uuid = uuid

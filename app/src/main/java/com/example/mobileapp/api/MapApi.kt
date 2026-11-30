@@ -14,6 +14,8 @@ class MapApi (private var context: Context) {
 
     private var hazardRepository = HazardRepository(context)
 
+    var onHazardClick: ((Long) -> Unit)? = null
+
     fun setupMap(mapView: MapView) {
         mapView.setTileSource(TileSource())
 
@@ -32,34 +34,33 @@ class MapApi (private var context: Context) {
     }
 
     fun showHazards(mapView: MapView) {
-
-        // 1. Удаляем старые маркеры опасностей
         hazardMarkers.forEach { mapView.overlays.remove(it) }
         hazardMarkers = emptyList()
 
-        // 2. Проходим по всем отметкам из базы
         val newMarkers = hazardRepository.getAll().mapNotNull { hazard ->
             val point = hazard.location as? org.locationtech.jts.geom.Point
                 ?: return@mapNotNull null
 
-            val marker = Marker(mapView)
+            val marker = Marker(mapView).apply {
+                position = GeoPoint(point.coordinate.y, point.coordinate.x)
+                title = DangerTypeRepository.nameFor(hazard.dangerTypeId)
+                snippet = hazard.description ?: ""
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            }
 
-            // GeoPoint ждёт (lat, lon), а JTS хранит (x=lon, y=lat) — порядок обратный
-            marker.position = GeoPoint(point.coordinate.y, point.coordinate.x)
-
-            val typeName = DangerTypeRepository.nameFor(hazard.dangerTypeId)
-            marker.title = typeName
-            marker.snippet = hazard.description ?: ""
-
-            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            // опасность без id не открывает панель — маркер не создаём
+            hazard.id?.let { id ->
+                marker.setOnMarkerClickListener { _, _ ->
+                    onHazardClick?.invoke(id)
+                    true
+                }
+            } ?: return@mapNotNull null
 
             mapView.overlays.add(marker)
             marker
         }
 
-        // 3. Запоминаем созданные маркеры для последующей очистки
         hazardMarkers = newMarkers
-
         mapView.invalidate()
     }
 }

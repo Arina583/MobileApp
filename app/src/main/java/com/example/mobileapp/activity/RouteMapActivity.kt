@@ -68,6 +68,10 @@ class RouteMapActivity : AppCompatActivity() {
     private var tracking = false
     private var arrowMarker: Marker? = null
     private var lastBearing = 0f
+
+    private var hasGoodFix = false
+    private val goodAccuracy = 50f // метры; фиксы грубее 50 м считаем шумом
+
     private lateinit var locationManager: LocationManager
 
     // Состояния экрана
@@ -269,6 +273,9 @@ class RouteMapActivity : AppCompatActivity() {
     private fun startLocationUpdates() {
         if (tracking) return
         tracking = true
+        Toast.makeText(this, "Определяем местоположение… первый точный фикс может занять до минуты", Toast.LENGTH_LONG).show()
+
+        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
 
         // Стрелка создаётся один раз; до первого фикса стоит на старте маршрута
         if (arrowMarker == null) {
@@ -279,18 +286,42 @@ class RouteMapActivity : AppCompatActivity() {
                 icon = makeArrowIcon(0f)
             }
             mapView.overlays.add(arrowMarker)
-            mapController.animateTo(startPoint)
-            mapController.setZoom(17.0)
         }
 
-        // Подписка на GPS: обновление раз в секунду или при смещении от 1 м
-        locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        // мгновенная подсказка: последняя известная позиция из кэша системы
+        pickBestLastKnown()?.let { updateArrow(it) }
+
         try {
+            // GPS — точный, но медленный; сеть — быстрый, но грубый. Слушаем оба.
             locationManager.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER, 1000L, 1f, locationListener
             )
+            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                locationManager.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER, 1000L, 1f, locationListener
+                )
+            }
         } catch (e: SecurityException) {
             Toast.makeText(this, "Нет доступа к геолокации", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun pickBestLastKnown(): Location? {
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        )
+        var best: Location? = null
+        for (p in providers) {
+            try {
+                val l = locationManager.getLastKnownLocation(p) ?: continue
+                if (best == null || l.accuracy < best!!.accuracy) best = l
+            } catch (_: SecurityException) { /* нет прав на этот провайдер */ }
+        }
+        // годится, только если не старше 10 минут и не слишком грубая
+        return best?.takeIf {
+            System.currentTimeMillis() - it.time < 10 * 60_000 && it.accuracy <= 100f
         }
     }
 
@@ -301,6 +332,16 @@ class RouteMapActivity : AppCompatActivity() {
      */
     private fun updateArrow(loc: Location) {
         val marker = arrowMarker ?: return
+
+        // пока точного фикса нет: грубый (>50 м) только двигает стрелку,
+        // но НЕ бросает камеру — иначе карта улетает на сотни метров в сторону
+        if (!hasGoodFix && loc.accuracy > goodAccuracy) {
+            marker.position = GeoPoint(loc.latitude, loc.longitude)
+            mapView.invalidate()
+            return
+        }
+        hasGoodFix = true
+
         val pos = GeoPoint(loc.latitude, loc.longitude)
 
         // поворачиваем стрелку только когда пользователь реально движется

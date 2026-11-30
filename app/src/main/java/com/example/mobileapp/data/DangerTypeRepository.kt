@@ -12,6 +12,18 @@ object DangerTypeRepository {
     val FIRE = DangerType(id = 6L, name = "Риск пожара")
     val AREA = DangerType(id = 7L, name = "Опасный участок")
 
+    /** Уровень опасности по умолчанию для каждого типа. */
+    fun defaultSeverityFor(type: DangerType): Int = when (type) {
+        FIRE -> Severity.HIGH      // огонь — всегда высокий
+        ANIMALS -> Severity.HIGH   // дикие животные — высокий
+        WATER -> Severity.MEDIUM   // вода — средний
+        ROCKS -> Severity.MEDIUM   // камнепад — средний
+        TREES -> Severity.LOW      // поваленные деревья — низкий
+        GARBAGE -> Severity.LOW    // мусор — низкий
+        AREA -> Severity.MEDIUM    // опасный участок — средний
+        else -> Severity.MEDIUM
+    }
+
     private val all = listOf(GARBAGE, ANIMALS, TREES, WATER, ROCKS, FIRE, AREA)
 
     fun getAll(): List<DangerType> = all

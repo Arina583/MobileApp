@@ -193,5 +193,19 @@ class HazardRepository(context: Context) {
         Log.d("HazardRepository", "Зеркальная синхронизация: удалено устаревших записей: ${toDelete.size}")
     }
 
+    /** Одна отметка по id (для карточки опасности). */
+    fun getById(id: Long): Hazard? {
+        db.rawQuery(
+            """SELECT h.id, h.area_id, h.danger_type_id, h.severity,
+                  h.location, h.radius, h.status_id, h.description, h.reported_at, h.uuid
+           FROM Hazard h
+           JOIN Status s ON s.id = h.status_id
+           WHERE h.id = ? AND s.name != 'устранена'""",
+            arrayOf(id.toString())
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) readHazard(cursor) else null
+        }
+    }
+
 
 }

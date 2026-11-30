@@ -80,6 +80,26 @@
             android:contentDescription="История" />
     </LinearLayout>
 
+    <!-- Панель деталей опасности: во весь экран по высоте, выезжает справа -->
+    <FrameLayout
+        android:id="@+id/detailPanelContainer"
+        android:layout_width="360dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:visibility="invisible"
+        android:translationX="400dp"
+        android:elevation="10dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <include
+            android:id="@+id/hazardDetailPanel"
+            layout="@layout/hazard_detail_panel" />
+    </FrameLayout>
+
+
+
     <!-- Кнопка-триггер -->
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fabMenu"
