@@ -4,56 +4,49 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_detail_panel"
-    android:orientation="vertical"
-    android:elevation="12dp">
+    android:elevation="12dp"
+    android:orientation="vertical">
 
-    <!-- Язычок-ручка: визуальная подсказка, что панель можно закрыть -->
-    <View
-        android:layout_width="36dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_panel_handle" />
-
-    <!-- Шапка -->
+    <!-- Фото-герой с плавающим крестиком -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:paddingHorizontal="20dp">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp">
 
-        <View
-            android:layout_width="4dp"
-            android:layout_height="24dp"
-            android:background="#2F4A2D"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/photoCard"
+            android:layout_width="match_parent"
+            android:layout_height="240dp"
+            android:layout_marginHorizontal="16dp"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:layout_constraintTop_toTopOf="parent">
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="8dp"
-            android:text="Детали опасности"
-            android:textColor="#1E2A1C"
-            android:textSize="17sp"
-            android:textStyle="bold"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/btnCloseDetail"
-            app:layout_constraintStart_toEndOf="@id/btnCloseDetail"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            <ImageView
+                android:id="@+id/ivHazardPhoto"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#F6F5F2"
+                android:contentDescription="Фото опасности"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_image_gallery" />
+        </com.google.android.material.card.MaterialCardView>
 
+        <!-- Кнопка закрытия: парит над углом фото -->
         <ImageButton
             android:id="@+id/btnCloseDetail"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_close_button"
             android:contentDescription="Закрыть"
+            android:elevation="6dp"
+            android:padding="8dp"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            android:tint="#FFFFFF"
+            app:layout_constraintEnd_toEndOf="@id/photoCard"
+            app:layout_constraintTop_toTopOf="@id/photoCard" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <ScrollView
@@ -69,21 +62,36 @@
             android:orientation="vertical"
             android:paddingBottom="28dp">
 
-            <TextView
-                android:id="@+id/tvDetailType"
+            <!-- Заголовок: иконка-точка + название типа -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="14dp"
-                android:textColor="#1E2A1C"
-                android:textSize="24sp"
-                android:textStyle="bold" />
+                android:layout_marginTop="18dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
+                <View
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:background="@drawable/bg_title_dot" />
+
+                <TextView
+                    android:id="@+id/tvDetailType"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:textColor="#1E2A1C"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Чип серьёзности + время отметки -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="12dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -93,7 +101,7 @@
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_severity_chip_green"
                     android:paddingHorizontal="12dp"
-                    android:paddingVertical="5dp"
+                    android:paddingVertical="6dp"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -107,33 +115,15 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="220dp"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="18dp"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="0dp">
-
-                <ImageView
-                    android:id="@+id/ivHazardPhoto"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="#F6F5F2"
-                    android:contentDescription="Фото опасности"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/ic_image_gallery" />
-            </com.google.android.material.card.MaterialCardView>
-
             <!-- Описание -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="22dp"
+                android:layout_marginTop="24dp"
+                android:letterSpacing="0.08"
                 android:text="Описание"
                 android:textAllCaps="true"
-                android:letterSpacing="0.08"
                 android:textColor="#7C7A74"
                 android:textSize="11sp" />
 
@@ -147,34 +137,34 @@
                 android:textColor="#1E2A1C"
                 android:textSize="15sp" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="20dp"
-                android:background="#ECEAE4" />
-
-            <!-- Координаты -->
-            <TextView
+            <!-- Координаты на пилюле с иконкой -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="18dp"
-                android:text="Координаты"
-                android:textAllCaps="true"
-                android:letterSpacing="0.08"
-                android:textColor="#7C7A74"
-                android:textSize="11sp" />
+                android:layout_marginTop="24dp"
+                android:background="@drawable/bg_coords_row"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="12dp">
 
-            <TextView
-                android:id="@+id/tvDetailCoords"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="6dp"
-                android:fontFamily="monospace"
-                android:textColor="#1E2A1C"
-                android:textSize="15sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="◎"
+                    android:textColor="#2F4A2D"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tvDetailCoords"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:fontFamily="monospace"
+                    android:textColor="#1E2A1C"
+                    android:textSize="14sp" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </LinearLayout>
