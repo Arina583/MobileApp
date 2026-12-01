@@ -13,11 +13,10 @@ import com.example.mobileapp.activity.CloudyActivity
 import com.example.mobileapp.activity.HazardActivity
 import com.example.mobileapp.activity.HistoryActivity
 import com.example.mobileapp.activity.RouteActivity
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 
 class Menu(private val activity: Activity) {
 
-    private val fabMenu: FloatingActionButton =
+    private val fabMenu: View =
         activity.findViewById(R.id.fabMenu)
     private val actionRow: LinearLayout =
         activity.findViewById(R.id.actionRow)
