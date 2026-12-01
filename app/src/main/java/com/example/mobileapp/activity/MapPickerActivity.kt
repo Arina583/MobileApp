@@ -12,27 +12,27 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.carto.core.MapPos
-import com.carto.datasources.HTTPTileDataSource
-import com.carto.layers.RasterTileLayer
-import com.carto.projections.Projection
-import com.carto.ui.MapClickInfo
-import com.carto.ui.MapEventListener
-import com.carto.ui.MapView
 import com.example.mobileapp.R
+import com.example.mobileapp.api.MapApi
 import com.example.mobileapp.data.GraphRepository
 import com.example.mobileapp.logic.TrailGraph
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.views.overlay.MapEventsOverlay
 
 class MapPickerActivity : AppCompatActivity() {
 
     private lateinit var mapView: MapView
-    private lateinit var projection: Projection
+    private lateinit var mapApi: MapApi
 
     private var graph: TrailGraph? = null
+
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -49,32 +49,36 @@ class MapPickerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_map_picker)
 
         mapView = findViewById(R.id.map_view)
+        mapApi = MapApi(this)
+        mapApi.setupMap(mapView)
+        mapApi.showHazards(mapView)
 
-        // 1. Растровый слой
-        val dataSource = HTTPTileDataSource(
-            0, 20,
-            "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png"
+        // 1. Растровый слой Cyclosm (свой tile source вместо стандартных)
+        val cyclosm = XYTileSource(
+            "Cyclosm",
+            0, 20, 256, ".png",
+            arrayOf("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/")
         )
-        mapView.layers.add(RasterTileLayer(dataSource))
+        mapView.setTileSource(cyclosm)
 
-        // 2. Стартовая точка и зум (Владимир, z=10)
-        projection = mapView.options.baseProjection
-        // В MapApi: GeoPoint(56.129057, 40.406635) — это (lat, lon).
-        // Здесь x = долгота, y = широта, поэтому порядок обратный.
-        val start = projection.fromWgs84(MapPos(40.406635, 56.129057))
-        mapView.setFocusPos(start, 0f)
-        mapView.setZoom(10f, 0f)
+        // 2. Стартовая точка и зум (Владимир, z=10) — osmdroid: контроллер и GeoPoint(lat, lon)
+        val controller = mapView.controller
+        controller.setZoom(10.0)
+        controller.setCenter(GeoPoint(56.129057, 40.406635))
+
+        // 3. Клик по карте — возвращаем координаты
+        mapView.overlays.add(
+            MapEventsOverlay(object : MapEventsReceiver {
+                override fun singleTapConfirmedHelper(point: GeoPoint?): Boolean {
+                    if (point != null) returnResult(point.latitude, point.longitude)
+                    return true
+                }
+
+                override fun longPressHelper(point: GeoPoint?): Boolean = false
+            })
+        )
 
         findViewById<MaterialButton>(R.id.btnCancelPick).setOnClickListener { finish() }
-
-        // 3. Клик по карте — возвращаем координаты в WGS84
-        mapView.setMapEventListener(object : MapEventListener() {
-            override fun onMapClicked(clickInfo: MapClickInfo?) {
-                val pos = clickInfo?.clickPos ?: return
-                val wgs = projection.toWgs84(pos)
-                returnResult(latitude = wgs.y, longitude = wgs.x)
-            }
-        })
 
         // 4. Центрирование на текущем местоположении
         if (hasLocationPermission()) {
@@ -92,7 +96,7 @@ class MapPickerActivity : AppCompatActivity() {
             val g = GraphRepository.openGraph(applicationContext)
             withContext(Dispatchers.Main) {
                 graph = g
-                drawRoute()   // метод, который строит и рисует маршрут
+                drawRoute()
             }
         }
     }
@@ -123,9 +127,8 @@ class MapPickerActivity : AppCompatActivity() {
         }
 
         last?.let { loc ->
-            val point = projection.fromWgs84(MapPos(loc.longitude, loc.latitude))
-            mapView.setFocusPos(point, 0f)
-            mapView.setZoom(15f, 0f)
+            mapView.controller.setZoom(15.0)
+            mapView.controller.setCenter(GeoPoint(loc.latitude, loc.longitude))
         }
     }
 
@@ -136,7 +139,12 @@ class MapPickerActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (::mapView.isInitialized) mapView.cancelAllTasks()
+        if (::mapView.isInitialized) mapView.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::mapView.isInitialized) mapView.onResume()
     }
 
     private fun returnResult(latitude: Double, longitude: Double) {
