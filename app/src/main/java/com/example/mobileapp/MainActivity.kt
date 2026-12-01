@@ -5,12 +5,18 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.animation.doOnEnd
 import androidx.core.animation.doOnStart
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.example.mobileapp.api.MapApi
 import com.example.mobileapp.data.DangerTypeRepository
@@ -22,6 +28,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import java.net.HttpURLConnection
 import java.net.URL
@@ -45,11 +52,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvReported: TextView
     private var detailAnimator: ValueAnimator? = null
 
+    private lateinit var etSearch: android.widget.EditText
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-
-
 
         mapView = findViewById(R.id.mapView2)
         mapApi = MapApi(this)             // контекст передаём
@@ -73,6 +80,37 @@ class MainActivity : AppCompatActivity() {
             hideDetailPanel()
         }
 
+        etSearch = findViewById(R.id.etSearch)
+        val btnClear = findViewById<ImageButton>(R.id.btnClearSearch)
+
+        // крестик появляется, только когда в поле есть текст
+        etSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {
+                btnClear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
+        btnClear.setOnClickListener {
+            etSearch.setText("")
+            hideKeyboard()
+        }
+
+        // поиск запускается кнопкой «поиск» на клавиатуре
+        etSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                searchPlace()
+                true
+            } else false
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.searchBar)) { view, insets ->
+            val statusBar = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            view.updatePadding(top = statusBar + 12)
+            insets
+        }
+
         // Ключевое звено: колбэк от маркера до панели
         mapApi.onHazardClick = { hazardId ->
             runOnUiThread { showDetailPanel(hazardId) }
@@ -82,6 +120,56 @@ class MainActivity : AppCompatActivity() {
             onSuccess = { },
             onError = { showServerUnavailableDialog() }
         )
+    }
+
+    private fun searchPlace() {
+        val query = etSearch.text?.toString()?.trim() ?: return
+        if (query.isEmpty()) return
+        hideKeyboard()
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    // Nominatim требует вежливый User-Agent с названием приложения
+                    val url = "https://nominatim.openstreetmap.org/search" +
+                            "?q=${java.net.URLEncoder.encode(query, "UTF-8")}" +
+                            "&format=json&limit=1&accept-language=ru"
+                    val conn = URL(url).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("User-Agent", packageName)
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+
+            val arr = result?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }
+            if (arr == null || arr.length() == 0) {
+                Toast.makeText(this@MainActivity, "Место не найдено", Toast.LENGTH_SHORT).show()
+                etSearch.requestFocus()
+                return@launch
+            }
+
+            val item = arr.getJSONObject(0)
+            val lat = item.getString("lat").toDouble()
+            val lon = item.getString("lon").toDouble()
+            val name = item.optString("display_name", query)
+
+            // Перелетаем к месту
+            mapView.controller.animateTo(GeoPoint(lat, lon))
+            if (mapView.zoomLevelDouble < 14) {
+                mapView.controller.setZoom(15.0)
+            }
+
+            // Закрываем панель деталей, если она была открыта, и убираем клавиатуру
+            hideDetailPanel()
+        }
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(etSearch.windowToken, 0)
     }
 
     private fun showDetailPanel(hazardId: Long) {

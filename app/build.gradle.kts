@@ -51,4 +51,5 @@ dependencies {
     implementation("org.osmdroid:osmdroid-mapsforge:6.1.20")
 
     implementation("com.carto:carto-mobile-sdk:4.4.6@aar")
+    implementation("com.google.firebase:firebase-firestore:27.0.0")
 }
