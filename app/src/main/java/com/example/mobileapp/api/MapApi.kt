@@ -1,6 +1,9 @@
 package com.example.mobileapp.api
 
 import android.content.Context
+import android.graphics.drawable.Drawable
+import androidx.core.content.ContextCompat
+import com.example.mobileapp.R
 import com.example.mobileapp.data.DangerTypeRepository
 import com.example.mobileapp.data.HazardRepository
 import org.osmdroid.util.GeoPoint
@@ -45,16 +48,19 @@ class MapApi (private var context: Context) {
                 position = GeoPoint(point.coordinate.y, point.coordinate.x)
                 title = DangerTypeRepository.nameFor(hazard.dangerTypeId)
                 snippet = hazard.description ?: ""
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-            }
 
-            // опасность без id не открывает панель — маркер не создаём
-            hazard.id?.let { id ->
-                marker.setOnMarkerClickListener { _, _ ->
-                    onHazardClick?.invoke(id)
-                    true
-                }
-            } ?: return@mapNotNull null
+                // Новая иконка: капля под тип + белая иконка внутри
+                icon = createMarkerIcon(context, hazard.dangerTypeId)
+
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+
+                hazard.id?.let { id ->
+                    setOnMarkerClickListener { _, _ ->
+                        onHazardClick?.invoke(id)
+                        true
+                    }
+                } ?: return@mapNotNull null
+            }
 
             mapView.overlays.add(marker)
             marker
@@ -62,5 +68,19 @@ class MapApi (private var context: Context) {
 
         hazardMarkers = newMarkers
         mapView.invalidate()
+    }
+
+    private fun iconForType(dangerTypeId: Long): Drawable? {
+        val resId = when (dangerTypeId) {
+            1L -> R.drawable.trash
+            2L -> R.drawable.fauna
+            3L -> R.drawable.forest_outlined
+            4L -> R.drawable.water_outlined
+            5L -> R.drawable.landslide_outlined
+            6L -> R.drawable.warning
+            7L -> R.drawable.ic_hazard
+            else -> R.drawable.ic_hazard
+        }
+        return ContextCompat.getDrawable(context, resId)
     }
 }

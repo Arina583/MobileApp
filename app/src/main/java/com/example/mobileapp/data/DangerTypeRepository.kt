@@ -1,5 +1,8 @@
 package com.example.mobileapp.data
 
+import android.graphics.drawable.Drawable
+import androidx.core.content.ContextCompat
+import com.example.mobileapp.R
 import com.example.mobileapp.models.DangerType
 
 object DangerTypeRepository {
