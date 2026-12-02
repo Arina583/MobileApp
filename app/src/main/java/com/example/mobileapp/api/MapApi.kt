@@ -128,7 +128,7 @@ class MapApi(private val context: Context) {
         mapView.invalidate()
     }
 
-    /** Кружок с числом: цвет белый, тонкая каёмка. */
+    /** Кружок с числом: цвет белый, тонкая зеленная обводка каёмка, зеленная цифра. */
     private fun clusterIcon(context: Context, count: Int): Drawable {
         val sizePx = (34f * density).roundToInt()
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -139,7 +139,7 @@ class MapApi(private val context: Context) {
         val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 2f * density
-            color = 0xFF44944A.toInt() // тот же зелёный, что у пина «Деревья»
+            color = 0xFF35693a.toInt() // тот же зелёный, что у пина «Деревья»
         }
         canvas.drawCircle(cx, cx, sizePx / 2f - outlinePaint.strokeWidth / 2f, outlinePaint)
 
@@ -149,7 +149,7 @@ class MapApi(private val context: Context) {
 
         // Цифра — тёмная, чтобы читалась на белом
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF44944A.toInt() // цифра тоже зелёная — цельный вид
+            color = 0xFF35693a.toInt() // цифра тоже зелёная — цельный вид
             textSize = 13f * density
             isFakeBoldText = true
             textAlign = Paint.Align.CENTER
