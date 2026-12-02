@@ -39,6 +39,7 @@ class CloudyActivity : AppCompatActivity() {
     private lateinit var tvHumidity: TextView
     private lateinit var progress: ProgressBar
     private lateinit var tvError: TextView
+    private lateinit var hourlyRow: LinearLayout
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -59,7 +60,7 @@ class CloudyActivity : AppCompatActivity() {
         tvHumidity = findViewById(R.id.tvHumidity)
         progress = findViewById(R.id.progress)
         tvError = findViewById(R.id.tvError)
-        precipitationRow = findViewById(R.id.precipitationRow)
+        hourlyRow = findViewById(R.id.hourlyRow)
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnRefresh).setOnClickListener { start() }
@@ -104,8 +105,8 @@ class CloudyActivity : AppCompatActivity() {
                 try {
                     val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lng" +
                             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
-                            "&hourly=precipitation,precipitation_probability" +
-                            "&forecast_hours=5&timezone=auto"
+                            "&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m" +
+                            "&forecast_hours=8&timezone=auto"
                     val conn = URL(url).openConnection() as HttpURLConnection
                     conn.connectTimeout = 8000
                     conn.readTimeout = 8000
@@ -125,10 +126,12 @@ class CloudyActivity : AppCompatActivity() {
             val current = JSONObject(json).getJSONObject("current")
             val hourly = JSONObject(json).getJSONObject("hourly")
             val times = hourly.getJSONArray("time")
-            val precip = hourly.getJSONArray("precipitation")
             val prob = hourly.getJSONArray("precipitation_probability")
+            val temps = hourly.getJSONArray("temperature_2m")
+            val codes = hourly.getJSONArray("weather_code")
+            val winds = hourly.getJSONArray("wind_speed_10m")
 
-            renderPrecipitation(times, precip, prob)
+            renderHourlyText(times, temps, codes, prob, winds)
 
             val temp = current.getDouble("temperature_2m")
             val feels = current.getDouble("apparent_temperature")
@@ -156,58 +159,53 @@ class CloudyActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var precipitationRow: LinearLayout
-// в onCreate: precipitationRow = findViewById(R.id.precipitationRow)
-
-    private fun renderPrecipitation(times: org.json.JSONArray, precip: org.json.JSONArray, prob: org.json.JSONArray) {
-        precipitationRow.removeAllViews()
+    private fun renderHourlyText(
+        times: org.json.JSONArray,
+        temps: org.json.JSONArray,
+        codes: org.json.JSONArray,
+        prob: org.json.JSONArray,
+        winds: org.json.JSONArray
+    ) {
+        hourlyRow.removeAllViews()
 
         for (i in 0 until times.length()) {
-            val mm = precip.getDouble(i)
-            val chance = prob.getInt(i)
+            val hourText = times.getString(i).substringAfter('T', "—").take(5)
+            val temp = temps.optInt(i, 0)
+            val description = describe(codes.optInt(i, -1)).second
+            val chance = prob.optInt(i, 0)
+            val wind = winds.optInt(i, 0)
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (i < times.length() - 1) marginEnd = (8 * resources.displayMetrics.density).toInt()
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = (12 * resources.displayMetrics.density).toInt()
                 }
                 background = getDrawable(R.drawable.bg_weather_card)
-                setPadding((10 * resources.displayMetrics.density).toInt(),
-                    (12 * resources.displayMetrics.density).toInt(),
+                setPadding((14 * resources.displayMetrics.density).toInt(),
                     (10 * resources.displayMetrics.density).toInt(),
-                    (12 * resources.displayMetrics.density).toInt())
+                    (14 * resources.displayMetrics.density).toInt(),
+                    (10 * resources.displayMetrics.density).toInt())
             }
 
-            // Время: «17:36» — из ISO-строки берём только часы:минуты
-            val rawTime = times.getString(i) // формат 2026-12-01T17:36
-            val hourText = rawTime.substringAfter('T', "—").take(5)
+            fun label(size: Float, color: Int, text: String, bold: Boolean = false) =
+                TextView(this).apply {
+                    this.text = text
+                    textSize = size
+                    setTextColor(color)
+                    gravity = android.view.Gravity.CENTER
+                    typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else typeface
+                }
 
-            // Иконка по количеству осадков
-            val icon = when {
-                mm <= 0.0 -> "☁"
-                mm < 0.5 -> "🌦"
-                mm < 2.5 -> "🌧"
-                else -> "⛈"
-            }
+            card.addView(label(12f, 0xFFD6E4F0.toInt(), hourText))
+            card.addView(label(20f, 0xFFFFFFFF.toInt(), "$temp°", bold = true))
+            card.addView(label(12f, 0xFFEAF2FA.toInt(), description))
+            card.addView(label(11f, 0xFFD6E4F0.toInt(), "☔ $chance%"))
+            card.addView(label(11f, 0xFFD6E4F0.toInt(), "$wind км/ч"))
 
-            fun label(size: Float, color: Int, text: String, bold: Boolean = false) = TextView(this).apply {
-                this.text = text
-                textSize = size
-                setTextColor(color)
-                gravity = android.view.Gravity.CENTER
-                typeface = if (bold) android.graphics.Typeface.DEFAULT_BOLD else typeface
-            }
-
-            // в renderPrecipitation, после вычисления hourText:
-            card.addView(label(12f, 0xFFD6E4F0.toInt(), hourText))   // первым в карточке — время
-            card.addView(label(22f, 0xFFFFFFFF.toInt(), icon))
-            card.addView(label(14f, 0xFFFFFFFF.toInt(),
-                if (mm > 0) String.format(Locale.US, "%.1f мм", mm) else "—", bold = true))
-            card.addView(label(11f, 0xFFD6E4F0.toInt(), "$chance%"))
-
-
-            precipitationRow.addView(card)
+            hourlyRow.addView(card)
         }
     }
 
