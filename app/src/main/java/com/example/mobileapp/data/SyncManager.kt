@@ -3,6 +3,7 @@ package com.example.mobileapp.data
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
+import com.example.mobileapp.api.PhotoUploader
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -62,6 +63,35 @@ class SyncManager private constructor(private val context: Context) {
     fun syncNow(onSuccess: (() -> Unit)? = null, onError: (() -> Unit)? = null) {
         executor.execute {
             try {
+                val uploaded = JSONArray()
+
+                repo.unsynced().forEach { h ->
+                    var photoToSend: String? = h.photoUrl
+
+                    // Локальный файл (не http) — сначала грузим его на сервер
+                    if (photoToSend != null && !photoToSend.startsWith("http")) {
+                        val serverUrl = PhotoUploader.upload(photoToSend)
+                        if (serverUrl == null) {
+                            // Фото не выгрузилось — запись пропускаем в этом цикле.
+                            // Она останется с sequence_number = -1 и уйдёт при следующем синке.
+                            return@forEach
+                        }
+                        repo.updatePhotoUrl(h.id!!, serverUrl)
+                        photoToSend = serverUrl // локальный путь больше не отправляем
+                    }
+
+                    uploaded.put(JSONObject().apply {
+                        put("uuid", h.uuid ?: "$deviceId-${h.id}")
+                        put("area_id", h.areaId)
+                        put("danger_type_id", h.dangerTypeId)
+                        put("severity", h.severity)
+                        put("location", "POINT(${h.location.coordinate.x} ${h.location.coordinate.y})")
+                        put("radius", 0.0)
+                        put("description", h.description ?: JSONObject.NULL)
+                        put("reported_at", dateFormat.format(h.reportedAt ?: Date()))
+                        put("url_photo", photoToSend ?: JSONObject.NULL)   // ← новое поле
+                    })
+                }
                 val body = JSONObject().apply {
                     put("last_sequence", lastSequence())
                     put("uploaded", JSONArray().apply {

@@ -1,12 +1,17 @@
 package com.example.mobileapp.logic
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.util.Log
 import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.example.mobileapp.R
@@ -20,6 +25,7 @@ import com.example.mobileapp.models.DangerType
 import com.example.mobileapp.models.Hazard
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import java.io.File
 import java.util.Locale
 
 class Hazard(private val activity: AppCompatActivity) {
@@ -81,6 +87,10 @@ class Hazard(private val activity: AppCompatActivity) {
 
         // Обработка отправки
         activity.findViewById<View>(R.id.btnSubmit).setOnClickListener { submit() }
+
+        activity.findViewById<View>(R.id.btnOpenImg).setOnClickListener { openGallery() }
+
+        activity.findViewById<View>(R.id.btnRemovePhoto).setOnClickListener { clearPhoto() }
     }
 
     //сохранение отметки об опасности
@@ -120,6 +130,7 @@ class Hazard(private val activity: AppCompatActivity) {
             severity = DangerTypeRepository.defaultSeverityFor(typeFor(typeId)),
             location = Geo.point(latitude = lat, longitude = lng),
             description = description,
+            photoUrl = selectedPhotoPath,
             uuid = uuid
         )
     }
@@ -160,7 +171,65 @@ class Hazard(private val activity: AppCompatActivity) {
         activity.findViewById<TextInputEditText>(R.id.etDescription).setText("")
         activity.findViewById<TextView>(R.id.tvCoordinates).visibility = View.GONE
 
+        detachPhoto()
         activity.finish()
+
+    }
+
+    // в классе Hazard
+
+    var selectedPhotoPath: String? = null
+        private set
+
+    private val photoPickerLauncher = activity.registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            selectedPhotoPath = copyPhotoToInternal(activity, uri)
+            selectedPhotoPath?.let { showPhotoPreview(it) }
+        }
+    }
+
+    private fun openGallery() {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    /** Копируем выбранное фото в internal storage: content-URI из галереи
+     *  перестаёт существовать после перезапуска процесса, хранить его нельзя. */
+    private fun copyPhotoToInternal(context: Context, uri: Uri): String? = try {
+        val dir = File(context.filesDir, "hazard_photos").apply { mkdirs() }
+        val file = File(dir, "hazard_${System.currentTimeMillis()}.jpg")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        }
+        file.absolutePath
+    } catch (e: Exception) {
+        Log.e("Hazard", "Не удалось сохранить фото", e)
+        Toast.makeText(context, "Не удалось сохранить фото", Toast.LENGTH_SHORT).show()
+        null
+    }
+
+    private fun showPhotoPreview(path: String) {
+        activity.findViewById<ImageView>(R.id.ivPhotoPreview).setImageBitmap(
+            BitmapFactory.decodeFile(path)
+        )
+        activity.findViewById<View>(R.id.photoPreviewRow).visibility = View.VISIBLE
+    }
+
+    /** Пользователь убрал фото — файл больше не нужен. */
+    private fun clearPhoto() {
+        selectedPhotoPath?.let { File(it).delete() }
+        selectedPhotoPath = null
+        activity.findViewById<View>(R.id.photoPreviewRow).visibility = View.GONE
+    }
+
+    /** Форма очищается после успешной отправки — фото уже сохранено в базе,
+     *  файл остаётся на диске как источник для карточки. */
+    private fun detachPhoto() {
+        selectedPhotoPath = null
+        activity.findViewById<View>(R.id.photoPreviewRow).visibility = View.GONE
     }
 
     //закрытие активности

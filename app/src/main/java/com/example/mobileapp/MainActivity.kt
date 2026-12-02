@@ -3,6 +3,7 @@ package com.example.mobileapp
 import android.animation.ValueAnimator
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
@@ -210,24 +211,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadHazardPhoto(photoUrl: String?) {
+        Log.d("MainActivity", "photo_url из базы: '$photoUrl'")
         if (photoUrl.isNullOrBlank()) {
-            ivPhoto.setImageResource(R.drawable.ic_image_gallery) // фото нет — иконка
+            ivPhoto.setImageResource(R.drawable.ic_image_gallery)
+            ivPhoto.tag = null
             return
         }
-        ivPhoto.setImageResource(R.drawable.ic_image_gallery) // пока качается — тоже иконка
+        ivPhoto.setImageResource(R.drawable.ic_image_gallery)
+        ivPhoto.tag = photoUrl
 
         lifecycleScope.launch {
             val bitmap = withContext(Dispatchers.IO) {
                 try {
-                    val connection = URL(photoUrl).openConnection() as HttpURLConnection
-                    connection.connectTimeout = 5000
-                    connection.readTimeout = 5000
-                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    when {
+                        photoUrl.startsWith("http") ->
+                            (URL(photoUrl).openConnection() as HttpURLConnection).let { conn ->
+                                conn.connectTimeout = 5000
+                                conn.readTimeout = 5000
+                                conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                            }
+                        else -> java.io.File(photoUrl).takeIf { it.exists() }
+                            ?.let { BitmapFactory.decodeFile(it.absolutePath) }
+                    }
                 } catch (e: Exception) {
-                    null // нет сети или битая ссылка — останется заглушка
+                    Log.e("MainActivity", "Не удалось загрузить фото: $photoUrl", e)
+                    null
                 }
             }
-            if (bitmap != null) ivPhoto.setImageBitmap(bitmap)
+            if (bitmap != null && ivPhoto.tag == photoUrl) {
+                ivPhoto.setImageBitmap(bitmap)
+            }
         }
     }
 

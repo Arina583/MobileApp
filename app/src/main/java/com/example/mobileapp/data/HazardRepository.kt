@@ -31,6 +31,7 @@ class HazardRepository(context: Context) {
             put("radius", 0.0)
             put("status_id", 1)                       // «новая»
             put("description", hazard.description)
+            put("photo_url", hazard.photoUrl)
             put("reported_at", dateFormat.format(Date()))
             put("sequence_number", -1)                // не выгружено на сервер
             put("uuid", hazard.uuid)
@@ -50,7 +51,7 @@ class HazardRepository(context: Context) {
         val result = mutableListOf<Hazard>()
         db.rawQuery(
             """SELECT h.id, h.area_id, h.danger_type_id, h.severity,
-                      h.location, h.radius, h.status_id, h.description, h.reported_at, h.uuid
+                      h.location, h.radius, h.status_id, h.description, h.photo_url, h.reported_at, h.uuid
                FROM Hazard h
                JOIN Status s ON s.id = h.status_id
                WHERE s.name != 'устранена'
@@ -89,6 +90,7 @@ class HazardRepository(context: Context) {
         val radius = cursor.getDouble(col("radius"))
         val statusId = cursor.getLong(col("status_id"))
         val description = cursor.getString(col("description"))
+        val photoUrl = cursor.getString(col("photo_url"))
         val reportedAt = cursor.getString(col("reported_at"))
         val uuid = cursor.getString(col("uuid"))
 
@@ -101,6 +103,7 @@ class HazardRepository(context: Context) {
             severity = severity,
             location = point,
             description = description,
+            photoUrl = photoUrl,
             reportedAt = reportedAt?.let { dateFormat.parse(it) },
             uuid = uuid
         )
@@ -133,7 +136,7 @@ class HazardRepository(context: Context) {
     fun unsynced(): List<Hazard> {
         val result = mutableListOf<Hazard>()
         db.rawQuery("""SELECT id, area_id, danger_type_id, severity, location,
-                          radius, status_id, description, reported_at, uuid
+                          radius, status_id, description, photo_url, reported_at, uuid
                    FROM Hazard WHERE sequence_number = -1
                    ORDER BY id""", null).use { c ->
             while (c.moveToNext()) readHazard(c)?.let { result += it }
@@ -163,6 +166,7 @@ class HazardRepository(context: Context) {
             put("radius", h.getDouble("radius"))
             put("status_id", h.getInt("status_id"))
             put("description", h.optString("description", ""))
+            put("photo_url", h.optString("photo_url", ""))
             put("reported_at", h.getString("reported_at"))
             put("sequence_number", sequence)
             put("uuid", h.getString("uuid"))
@@ -197,7 +201,7 @@ class HazardRepository(context: Context) {
     fun getById(id: Long): Hazard? {
         db.rawQuery(
             """SELECT h.id, h.area_id, h.danger_type_id, h.severity,
-                  h.location, h.radius, h.status_id, h.description, h.reported_at, h.uuid
+                  h.location, h.radius, h.status_id, h.description, h.photo_url, h.reported_at, h.uuid
            FROM Hazard h
            JOIN Status s ON s.id = h.status_id
            WHERE h.id = ? AND s.name != 'устранена'""",
@@ -207,5 +211,9 @@ class HazardRepository(context: Context) {
         }
     }
 
+    /** Обновить поле фото после загрузки на сервер. */
+    fun updatePhotoUrl(localId: Long, url: String) {
+        db.execSQL("UPDATE Hazard SET photo_url = ? WHERE id = ?", arrayOf(url, localId))
+    }
 
 }
