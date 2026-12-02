@@ -114,4 +114,13 @@ class TrailGraph private constructor(
             return Triple(offsets, targets, weights)
         }
     }
+
+    /** Индекс ребра u->v в режиме mode или -1, если ребра нет. */
+    fun edgeIndexOf(mode: Int, u: Int, v: Int): Int {
+        for (i in neighborsOf(mode, u)) {
+            if (target(mode, i) == v) return i
+        }
+        return -1
+    }
+
 }

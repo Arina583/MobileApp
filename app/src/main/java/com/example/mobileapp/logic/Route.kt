@@ -14,6 +14,7 @@ import com.example.mobileapp.R
 import com.example.mobileapp.activity.MapPickerActivity
 import com.example.mobileapp.activity.RouteMapActivity
 import com.example.mobileapp.activity.RouteStartActivity
+import com.example.mobileapp.data.DangerTypeRepository
 import com.example.mobileapp.data.GraphRepository
 import com.example.mobileapp.data.RouteResult
 import com.google.android.material.button.MaterialButton
@@ -52,6 +53,16 @@ class Route (private val activity: AppCompatActivity) {
 
     private val dotHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var dotCount = 0
+
+    // id типов диких животных из вашей таблицы DangerType — подставьте свои
+    private val animalTypeIds = setOf(3L)
+    private fun isAnimal(typeId: Long) = typeId in animalTypeIds
+
+    // Название типа опасности по его id
+    private fun dangerName(typeId: Long): String = when (typeId) {
+        DangerTypeRepository.ANIMALS.id -> "Дикие животные"
+        else -> "Опасность (${DangerTypeRepository.nameFor(typeId)})"
+    }
 
     init {
         activity.findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
@@ -186,26 +197,47 @@ class Route (private val activity: AppCompatActivity) {
         Log.d("Route", "Строим маршрут: [$startLat, $startLng] -> [$endLat, $endLng]")
 
         activity.lifecycleScope.launch(Dispatchers.Main) {
+
             // блокируем кнопку, чтобы не запустить расчёт дважды
             setRouteControlsEnabled(false)
             showLoading()
 
-            val result: RouteResult? = withContext(Dispatchers.IO) {
+            val outcome: Pair<List<RouteResult>, RouteDecision?>? = withContext(Dispatchers.IO) {
                 val graph = GraphRepository.openGraph(activity.applicationContext)
-                RouteBuilder.buildRoute(graph, mode,startLat, startLng, endLat, endLng)
+                val variants = RouteBuilder.buildRouteVariants(
+                    graph, mode, startLat, startLng, endLat, endLng)
+                if (variants.isEmpty()) null
+                else {
+                    val repo = com.example.mobileapp.data.HazardRepository(activity.applicationContext)
+                    val hazards = repo.getAll().map { h ->
+                        Triple(
+                            Pair(h.location.coordinate.y, h.location.coordinate.x),
+                            h.radius,
+                            h.dangerTypeId
+                        )
+                    }
+                    val planner = RouteSafetyPlanner()
+                    val decision = planner.plan(
+                        variants.map { v -> v.points },
+                        hazards,
+                        isAnimal = { typeId -> isAnimal(typeId) }
+                    )
+                    variants to decision
+                }
             }
 
             hideLoading()
             setRouteControlsEnabled(true)
 
             when {
-                result == null ->
+                outcome == null ->
                     Toast.makeText(activity, "Маршрут не проложен: точки не связаны сетью троп", Toast.LENGTH_LONG).show()
-                result.points.size < 2 ->
-                    Toast.makeText(activity, "Точки слишком близко друг к другу", Toast.LENGTH_SHORT).show()
                 else -> {
-                    Log.d("Route", "Найден маршрут: ${"%.0f".format(result.distanceMeters)} м, точек: ${result.points.size}")
-                    openRouteMap(result, mode, startLat, startLng, endLat, endLng)
+                    val (variants, decision) = outcome
+                    val result = variants[decision?.chosenIndex ?: 0]
+                    Log.d("Route", "Выбран вариант ${decision?.chosenIndex?.plus(1) ?: 1} из ${variants.size}: " +
+                            "${"%.0f".format(result.distanceMeters)} м")
+                    openRouteMap(result, mode, startLat, startLng, endLat, endLng, decision)
                 }
             }
         }
@@ -217,7 +249,8 @@ class Route (private val activity: AppCompatActivity) {
         sLat: Double,
         sLng: Double,
         eLat: Double,
-        eLng: Double
+        eLng: Double,
+        decision: RouteDecision?
     ) {
         val intent = Intent(activity, RouteStartActivity::class.java)
         intent.putExtra(RouteMapActivity.EXTRA_ROUTE_LAT, DoubleArray(result.points.size) { result.points[it].first })
@@ -230,6 +263,18 @@ class Route (private val activity: AppCompatActivity) {
         intent.putExtra(RouteMapActivity.EXTRA_START_LNG, sLng)
         intent.putExtra(RouteMapActivity.EXTRA_END_LAT, eLat)
         intent.putExtra(RouteMapActivity.EXTRA_END_LNG, eLng)
+
+        val hazards = decision?.hazards ?: emptyList()
+        intent.putExtra(RouteMapActivity.EXTRA_HAZARD_NAMES,
+            Array(hazards.size) { dangerName(hazards[it].dangerTypeId) })
+        intent.putExtra(RouteMapActivity.EXTRA_HAZARD_DISTANCES,
+            DoubleArray(hazards.size) { hazards[it].distanceM })
+        intent.putExtra(RouteMapActivity.EXTRA_HAZARD_ANIMAL,
+            BooleanArray(hazards.size) { isAnimal(hazards[it].dangerTypeId) })
+
+        intent.putExtra(RouteMapActivity.EXTRA_ANIMAL_WARNING, decision?.animalWarning)
+        intent.putExtra(RouteMapActivity.EXTRA_FALLBACK, decision?.fallback ?: false)
+
         activity.startActivity(intent)
     }
 

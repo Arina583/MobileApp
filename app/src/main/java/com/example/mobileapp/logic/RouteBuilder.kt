@@ -13,6 +13,9 @@ object RouteBuilder {
      *  дальше — вне сети (пунктирный хвост). */
     private const val ON_ROAD_THRESHOLD_M = 30.0
 
+    private const val VARIANT_COUNT = 3
+    private const val PENALTY_FACTOR = 2.5f
+
     /** Проекция точки на ребро графа. */
     private data class EdgeProjection(
         val edgeIndex: Int,
@@ -24,85 +27,115 @@ object RouteBuilder {
         val distMeters: Double // расстояние от исходной точки до проекции
     )
 
+    fun buildRoute(graph: TrailGraph, mode: Int,
+                   startLat: Double, startLon: Double,
+                   endLat: Double, endLon: Double): RouteResult? =
+        buildRouteVariants(graph, mode, startLat, startLon, endLat, endLon).firstOrNull()
+
     /**
      * Строит маршрут между двумя координатами по графу.
      * Точки проецируются на ближайшие рёбра: если пользователь стоит на дороге,
      * маршрут начинается прямо с его точки; если в стороне — рисуется пунктирный хвост.
      */
-    fun buildRoute(
+    /**
+     * До VARIANT_COUNT маршрутов: первый — оптимальный,
+     * следующие — с нарастающим штрафом на рёбра предыдущих.
+     */
+    fun buildRouteVariants(
         graph: TrailGraph,
         mode: Int,
         startLat: Double, startLon: Double,
         endLat: Double, endLon: Double
-    ): RouteResult? {
-        val projS = nearestEdge(graph, mode, startLat, startLon) ?: return null
-        val projE = nearestEdge(graph, mode, endLat, endLon) ?: return null
+    ): List<RouteResult> {
+        val projS = nearestEdge(graph, mode, startLat, startLon) ?: return emptyList()
+        val projE = nearestEdge(graph, mode, endLat, endLon) ?: return emptyList()
 
-        Log.d("RouteBuilder", "mode=$mode, старт: ребро ${projS.u}->${projS.v}, t=${"%.2f".format(projS.t)}, " +
-                "до дороги ${"%.0f".format(projS.distMeters)} м; финиш: ребро ${projE.u}->${projE.v}, " +
-                "t=${"%.2f".format(projE.t)}, до дороги ${"%.0f".format(projE.distMeters)} м")
+        val variants = ArrayList<RouteResult>(VARIANT_COUNT)
+        val penalties = HashMap<Int, Float>()
 
-        // Выбор легального узла выхода из стартовой проекции.
-        // Движение по ребру u->v из P в сторону v всегда легально;
-        // в сторону u — только если существует обратное ребро v->u (важно для односторонних).
-        val revS = hasReverse(graph, mode, projS.u, projS.v)
-        val (startNode, startShare) = if (projS.t <= 0.5f) {
-            if (revS) projS.u to projS.t else projS.v to (1f - projS.t)
-        } else {
-            projS.v to (1f - projS.t)
+        repeat(VARIANT_COUNT) {
+            val route = AStar.findRoute(
+                graph, mode,
+                // выбор легального узла входа/выхода — как раньше
+                pickStartNode(graph, mode, projS),
+                pickEndNode(graph, mode, projE),
+                penalties
+            ) ?: return@repeat
+
+            val variant = assembleResult(graph, mode, projS, projE, route,
+                startLat, startLon, endLat, endLon)
+
+            // Дубликат (A* вернулся на тот же путь) — не добавляем, но рёбра уже оштрафованы
+            val sameAsExisting = variants.any { v ->
+                kotlin.math.abs(v.distanceMeters - variant.distanceMeters) < 1f &&
+                        v.points.size == variant.points.size
+            }
+            if (!sameAsExisting) variants += variant
+
+            // Штрафуем рёбра пройденного маршрута для следующего прогона
+            route.edges.forEach { edge ->
+                penalties[edge] = (penalties[edge] ?: 1f) * PENALTY_FACTOR
+            }
         }
 
-        // Вход в конечную проекцию: со стороны u — всегда легально, со стороны v — только при обратном ребре
-        val revE = hasReverse(graph, mode, projE.u, projE.v)
-        val (endNode, endShare) = if (projE.t <= 0.5f) {
-            projE.u to projE.t
-        } else {
-            if (revE) projE.v to (1f - projE.t) else projE.u to projE.t
-        }
+        Log.d("RouteBuilder", "Вариантов: ${variants.size}, длины: " +
+                variants.joinToString { "${"%.0f".format(it.distanceMeters)} м" })
+        return variants
+    }
 
-        val route = AStar.findRoute(graph, mode, startNode, endNode) ?: return null
-        val (baseSeconds, indices) = route
+    private fun pickStartNode(graph: TrailGraph, mode: Int, p: EdgeProjection): Int {
+        val rev = hasReverse(graph, mode, p.u, p.v)
+        return if (p.t <= 0.5f) (if (rev) p.u else p.v) else p.v
+    }
 
-        // Время на частях рёбер от проекций до выбранных узлов
-        val startW = graph.weight(mode, projS.edgeIndex)
-        val endW = graph.weight(mode, projE.edgeIndex)
-        val totalSeconds = baseSeconds + startShare * startW + endShare * endW
+    private fun pickEndNode(graph: TrailGraph, mode: Int, p: EdgeProjection): Int {
+        val rev = hasReverse(graph, mode, p.u, p.v)
+        return if (p.t <= 0.5f) p.u else (if (rev) p.v else p.u)
+    }
 
-        // Точки по графу: проекция старта -> путь -> проекция финиша
-        val graphPoints = ArrayList<Pair<Double, Double>>(indices.size + 2)
+    private fun assembleResult(
+        graph: TrailGraph,
+        mode: Int,
+        projS: EdgeProjection,
+        projE: EdgeProjection,
+        route: AStar.Route,
+        startLat: Double, startLon: Double,
+        endLat: Double, endLon: Double
+    ): RouteResult {
+        // Доли рёбер проекций для честного времени
+        val startShare = if (projS.t <= 0.5f) projS.t else 1f - projS.t
+        val endShare = if (projE.t <= 0.5f) projE.t else 1f - projE.t
+        val totalSeconds = route.seconds +
+                startShare * graph.weight(mode, projS.edgeIndex) +
+                endShare * graph.weight(mode, projE.edgeIndex)
+
+        val graphPoints = ArrayList<Pair<Double, Double>>(route.nodes.size + 2)
         graphPoints.add(projS.lat to projS.lon)
-        for (idx in indices) {
+        for (idx in route.nodes) {
             graphPoints.add(graph.lat[idx].toDouble() to graph.lon[idx].toDouble())
         }
         graphPoints.add(projE.lat to projE.lon)
 
-        // Хвосты: от реальных точек пользователя до проекций на дорогу
         val startTail = haversine(startLat, startLon, projS.lat, projS.lon)
         val endTail = haversine(endLat, endLon, projE.lat, projE.lon)
 
-        // Полный список: реальный старт, дорога, реальный финиш
         val fullPoints = ArrayList<Pair<Double, Double>>(graphPoints.size + 2)
         fullPoints.add(startLat to startLon)
         fullPoints.addAll(graphPoints)
         fullPoints.add(endLat to endLon)
 
-        // Метры — по итоговой полилинии, включая хвосты
         var meters = 0.0
         for (k in 1 until fullPoints.size) {
-            meters += haversine(
-                fullPoints[k - 1].first, fullPoints[k - 1].second,
-                fullPoints[k].first, fullPoints[k].second
-            )
+            meters += haversine(fullPoints[k - 1].first, fullPoints[k - 1].second,
+                fullPoints[k].first, fullPoints[k].second)
         }
-
-        Log.d("RouteBuilder", "маршрут: ${"%.0f".format(meters)} м, ${"%.1f".format(totalSeconds / 60f)} мин, " +
-                "точек: ${fullPoints.size}, хвосты: ${"%.0f".format(startTail)}/${"%.0f".format(endTail)} м")
 
         return RouteResult(
             distanceMeters = meters.toFloat(),
             points = fullPoints,
             startTailMeters = if (startTail > ON_ROAD_THRESHOLD_M) startTail.toFloat() else 0f,
-            endTailMeters = if (endTail > ON_ROAD_THRESHOLD_M) endTail.toFloat() else 0f
+            endTailMeters = if (endTail > ON_ROAD_THRESHOLD_M) endTail.toFloat() else 0f,
+            routeEdges = route.edges
         )
     }
 

@@ -65,6 +65,13 @@ class RouteStartActivity : AppCompatActivity() {
         val endLat = intent.getDoubleExtra(RouteMapActivity.EXTRA_END_LAT, 0.0)
         val endLng = intent.getDoubleExtra(RouteMapActivity.EXTRA_END_LNG, 0.0)
 
+        val animalWarning = intent.getStringExtra(RouteMapActivity.EXTRA_ANIMAL_WARNING)
+        val fallback = intent.getBooleanExtra(RouteMapActivity.EXTRA_FALLBACK, false)
+
+        if (fallback || animalWarning != null) {
+            showRouteWarningsDialog(fallback, animalWarning)
+        }
+
         findViewById<TextView>(R.id.tvDistance).text = formatDistance(distanceMeters)
         findViewById<TextView>(R.id.tvTime).text = formatTime(estimateSeconds(distanceMeters, mode))
         findViewById<TextView>(R.id.tvComplexity).text = complexity(distanceMeters)
@@ -75,8 +82,7 @@ class RouteStartActivity : AppCompatActivity() {
             String.format(Locale.US, "%.6f, %.6f", endLat, endLng)
 
         findViewById<MaterialCardView>(R.id.cardHazards).setOnClickListener {
-            // пока просто сообщение; сюда можно повесить список опасностей вдоль маршрута
-            Toast.makeText(this, "Опасности вдоль маршрута", Toast.LENGTH_SHORT).show()
+            showHazardsListDialog()
         }
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
@@ -90,6 +96,117 @@ class RouteStartActivity : AppCompatActivity() {
             startActivity(intent)
             finish()
         }
+    }
+
+    private fun showRouteWarningsDialog(fallback: Boolean, animalWarning: String?) {
+        val view = layoutInflater.inflate(R.layout.dialog_route_hazards, null)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(view)
+            .setCancelable(true)
+            .create()
+        dialog.window?.let { win ->
+            win.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            win.attributes = win.attributes.also { it.dimAmount = 0.45f }
+        }
+
+        val hasBlocking = fallback
+        val color = if (hasBlocking) 0xFFD32F2F.toInt() else 0xFFC9A227.toInt()
+        view.findViewById<android.view.View>(R.id.flBadge).background =
+            android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(color)
+            }
+
+        view.findViewById<TextView>(R.id.tvDialogTitle).text =
+            if (hasBlocking) "Внимание" else "Осторожно на маршруте"
+
+        val messages = buildList {
+            if (fallback) add("Идеального маршрута нет: показан путь с минимальными рисками.")
+            animalWarning?.let { add(it) }
+        }
+        view.findViewById<TextView>(R.id.tvDialogMessage).apply {
+            text = messages.joinToString("\n\n")
+            visibility = android.view.View.VISIBLE
+        }
+
+        view.findViewById<MaterialButton>(R.id.btnDialogClose).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun showHazardsListDialog() {
+        val names = intent.getStringArrayExtra(RouteMapActivity.EXTRA_HAZARD_NAMES) ?: emptyArray()
+        val dists = intent.getDoubleArrayExtra(RouteMapActivity.EXTRA_HAZARD_DISTANCES) ?: doubleArrayOf()
+        val animals = intent.getBooleanArrayExtra(RouteMapActivity.EXTRA_HAZARD_ANIMAL) ?: BooleanArray(0)
+
+        val view = layoutInflater.inflate(R.layout.dialog_route_hazards, null)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(view)
+            .setCancelable(true)
+            .create()
+        dialog.window?.let { win ->
+            win.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            win.attributes = win.attributes.also { it.dimAmount = 0.45f }
+        }
+
+        view.findViewById<android.view.View>(R.id.flBadge).background =
+            android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (names.isEmpty()) 0xFF4C6B3C.toInt() else 0xFFC9A227.toInt())
+            }
+
+        view.findViewById<TextView>(R.id.tvDialogTitle).text =
+            if (names.isEmpty()) "Маршрут чистый" else "Опасности вдоль маршрута"
+
+        val container = view.findViewById<android.widget.LinearLayout>(R.id.containerHazards)
+        if (names.isEmpty()) {
+            view.findViewById<TextView>(R.id.tvDialogMessage).apply {
+                text = "Опасностей в коридоре маршрута не обнаружено."
+                visibility = android.view.View.VISIBLE
+            }
+        } else {
+            for (i in names.indices) {
+                container.addView(makeHazardRow(names[i], dists[i], animals.getOrNull(i) == true))
+            }
+            view.findViewById<TextView>(R.id.tvDialogNote).apply {
+                text = "Жёлтое — предупреждение (животные), красное — маршрут обходится стороной."
+                visibility = android.view.View.VISIBLE
+            }
+        }
+
+        view.findViewById<MaterialButton>(R.id.btnDialogClose).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun makeHazardRow(name: String, distanceM: Double, animal: Boolean): android.view.View {
+        val ctx = this
+        val row = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 10, 0, 10)
+        }
+        val dot = android.view.View(ctx).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(12, 12).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (animal) 0xFFC9A227.toInt() else 0xFFD32F2F.toInt())
+            }
+        }
+        val text = TextView(ctx).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = 12
+            }
+            text = "$name — примерно ${"%.0f".format(distanceM)} м от трассы"
+            textSize = 14f
+            setTextColor(0xFF3E4A3D.toInt())
+        }
+        row.addView(dot)
+        row.addView(text)
+        return row
     }
 
     /** Средняя скорость по режиму, м/с — как в RouteMapActivity. */

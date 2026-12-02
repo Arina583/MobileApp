@@ -54,6 +54,13 @@ class RouteMapActivity : AppCompatActivity() {
         // Длина "внеграфовых" хвостов: елси > 0 - рисуються пунктиром
         const val EXTRA_TAIL_START = "route_tail_start_m"
         const val EXTRA_TAIL_END = "route_tail_end_m"
+
+        const val EXTRA_ANIMAL_WARNING = "extra_animal_warning"
+        const val EXTRA_FALLBACK = "extra_fallback"
+
+        const val EXTRA_HAZARD_NAMES = "extra_hazard_names"
+        const val EXTRA_HAZARD_DISTANCES = "extra_hazard_distances"
+        const val EXTRA_HAZARD_ANIMAL = "extra_hazard_animal"
     }
 
     private lateinit var mapView: MapView
