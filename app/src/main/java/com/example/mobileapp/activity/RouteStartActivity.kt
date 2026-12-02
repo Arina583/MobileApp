@@ -8,9 +8,14 @@ import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.example.mobileapp.R
+import com.example.mobileapp.logic.HourWeather
+import com.example.mobileapp.logic.WeatherProvider
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -95,6 +100,56 @@ class RouteStartActivity : AppCompatActivity() {
             intent.putExtras(this.intent.getExtras() ?: Bundle()) // пересылаем все экстра как есть
             startActivity(intent)
             finish()
+        }
+
+        loadWeather(
+            (startLat + endLat) / 2.0,
+            (startLng + endLng) / 2.0
+        )
+    }
+
+    private fun loadWeather(lat: Double, lon: Double) {
+        lifecycleScope.launch(Dispatchers.Main) {
+            val forecast = WeatherProvider.fetchHourly(lat, lon)
+            if (forecast == null) {
+                // без сети не мешаем: карточка остаётся пустой
+                findViewById<android.view.View>(R.id.scrollWeather).visibility =
+                    android.view.View.GONE
+            } else {
+                renderWeather(forecast)
+            }
+        }
+    }
+
+    private fun renderWeather(forecast: List<HourWeather>) {
+        val container = findViewById<android.widget.LinearLayout>(R.id.containerWeather)
+        val density = resources.displayMetrics.density
+
+        for (i in forecast.indices) {
+            val h = forecast[i]
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding(
+                    (14 * density).toInt(), (10 * density).toInt(),
+                    (14 * density).toInt(), (10 * density).toInt())
+            }
+
+            fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
+                TextView(this@RouteStartActivity).apply {
+                    this.text = text
+                    textSize = size
+                    setTextColor(color)
+                    paint.isFakeBoldText = bold
+                }
+
+            row.addView(label(if (i == 0) "Сейчас" else h.time, 13f, 0xFF6B7A6B.toInt()))
+            row.addView(label("${h.tempC}°", 20f, 0xFF2B332B.toInt(), bold = true))
+            row.addView(label(h.description, 12f, 0xFF3E4A3D.toInt()))
+            row.addView(label("☔ ${h.precipProb}%", 11f, 0xFF1E6FE0.toInt()))
+            row.addView(label("${h.windKmh} км/ч", 11f, 0xFF6B7A6B.toInt()))
+
+            container.addView(row)
         }
     }
 
