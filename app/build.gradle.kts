@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.mobileapp"
+    namespace = "com.example.forestRoute"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.mobileapp"
+        applicationId = "com.example.forestRoute"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

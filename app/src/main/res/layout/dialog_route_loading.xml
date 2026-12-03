@@ -8,7 +8,7 @@
     android:paddingBottom="8dp"
     android:paddingHorizontal="40dp">
 
-    <com.example.mobileapp.view.RouteLoaderView
+    <com.example.forestRoute.view.RouteLoaderView
         android:layout_width="120dp"
         android:layout_height="96dp" />
 
