@@ -52,4 +52,9 @@ dependencies {
 
     implementation("com.carto:carto-mobile-sdk:4.4.6@aar")
     implementation("com.google.firebase:firebase-firestore:27.0.0")
+
+    //Для документации
+    implementation("io.noties.markwon:core:4.6.2")
+    implementation("io.noties.markwon:ext-tables:4.6.2")
+
 }

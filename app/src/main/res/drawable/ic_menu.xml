@@ -4,6 +4,6 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#395637"
+        android:fillColor="#7A8B77"
         android:pathData="M3,6h18v2h-18zM3,11h18v2h-18zM3,16h18v2h-18z" />
 </vector>

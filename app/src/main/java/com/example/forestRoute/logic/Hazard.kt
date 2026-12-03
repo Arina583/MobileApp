@@ -15,6 +15,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.example.forestRoute.R
+import com.example.forestRoute.activity.HelpActivity
 import com.example.forestRoute.activity.MapPickerActivity
 import com.example.forestRoute.data.DangerTypeRepository
 import com.example.forestRoute.data.Geo
@@ -90,6 +91,7 @@ class Hazard(private val activity: AppCompatActivity) {
         activity.findViewById<View>(R.id.btnOpenImg).setOnClickListener { openGallery() }
 
         activity.findViewById<View>(R.id.btnRemovePhoto).setOnClickListener { clearPhoto() }
+
     }
 
     //сохранение отметки об опасности

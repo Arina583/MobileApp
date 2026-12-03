@@ -102,6 +102,14 @@ class RouteStartActivity : AppCompatActivity() {
             finish()
         }
 
+        //Кнопка для вызова справки
+        findViewById<ImageButton>(R.id.btnHelp).setOnClickListener {
+            startActivity(
+                Intent(this, HelpActivity::class.java)
+                    .putExtra(HelpActivity.EXTRA_HELP_FILE, "metrics.md")
+            )
+        }
+
         loadWeather(
             (startLat + endLat) / 2.0,
             (startLng + endLng) / 2.0

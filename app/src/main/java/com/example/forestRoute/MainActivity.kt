@@ -2,6 +2,7 @@ package com.example.forestRoute
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
@@ -24,6 +25,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import com.example.forestRoute.activity.HelpActivity
 import com.example.forestRoute.api.MapApi
 import com.example.forestRoute.api.OfflineMapManager
 import com.example.forestRoute.data.DangerTypeRepository
@@ -92,6 +94,11 @@ class MainActivity : AppCompatActivity() {
 
         etSearch = findViewById(R.id.etSearch)
         val btnClear = findViewById<ImageButton>(R.id.btnClearSearch)
+
+        //Кнопка для вызова справки
+        findViewById<ImageButton>(R.id.btnHelp).setOnClickListener {
+            startActivity(Intent(this, HelpActivity::class.java))
+        }
 
         // крестик появляется, только когда в поле есть текст
         etSearch.addTextChangedListener(object : android.text.TextWatcher {

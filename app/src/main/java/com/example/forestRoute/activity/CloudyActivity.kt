@@ -2,6 +2,7 @@ package com.example.forestRoute.activity
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.LocationManager
@@ -64,6 +65,14 @@ class CloudyActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnRefresh).setOnClickListener { start() }
+
+        //Кнопка для вызова справки
+        findViewById<ImageButton>(R.id.btnHelp).setOnClickListener {
+            startActivity(
+                Intent(this, HelpActivity::class.java)
+                    .putExtra(HelpActivity.EXTRA_HELP_FILE, "weather.md")
+            )
+        }
 
         start()
     }
