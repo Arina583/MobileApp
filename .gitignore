@@ -1,7 +1,7 @@
 *.iml
 .gradle
 .idea/
-.release/
+app/release/
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -17,3 +17,4 @@ app/src/main/assets/trailsNew.db
 .externalNativeBuild
 .cxx
 local.properties
+Key_story
